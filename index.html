@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MTN Connect Point — Lemna Junction, Calabar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            mtn: {
+              yellow: '#FFCC00',
+              hover: '#E6B800',
+              dark: '#111111',
+              charcoal: '#1E1E1E'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F4F5F7;
+      color: #111111;
+      max-width: 100%;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .step-active {
+      background-color: #FFCC00;
+      color: #111111;
+      border-color: #111111;
+      box-shadow: 0 0 0 4px rgba(255, 204, 0, 0.25);
+    }
+    .step-done {
+      background-color: #111111;
+      color: #FFCC00;
+      border-color: #111111;
+    }
+    .step-idle {
+      background-color: #FFFFFF;
+      color: #64748B;
+      border-color: #CBD5E1;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translate3d(0, 8px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    .animate-fade { animation: fadeIn 0.25s ease-out forwards; }
+    @media print {
+      header, footer, #toast, #view-customer > div:first-child, #customer-home, #customer-wizard, #view-agent-auth, #view-agent, .no-print {
+        display: none !important;
+      }
+      #official-receipt-modal {
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] hidden pointer-events-none">
+    <div class="bg-[#111111] text-white px-5 py-3 rounded-full shadow-2xl border border-[#FFCC00]/70 flex items-center gap-2.5 text-sm font-semibold whitespace-nowrap">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#FFCC00]"></span>
+      <span id="toast-msg">Done!</span>
+    </div>
+  </div>
+
+  <!-- Receipt Zoom Modal (Agent Signed URL) -->
+  <div id="receipt-modal" class="fixed inset-0 z-[90] hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeReceiptModal()">
+    <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#111111] text-white">
+        <div>
+          <p class="text-xs font-extrabold uppercase text-[#FFCC00]">Payment Receipt Inspection</p>
+          <p id="modal-receipt-title" class="text-xs text-slate-300 font-mono">TICKET</p>
+        </div>
+        <button type="button" onclick="closeReceiptModal()" class="bg-white/10 hover:bg-white/20 text-white px-3 py-1 rounded-lg text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 bg-slate-100 flex items-center justify-center max-h-[68vh] overflow-auto">
+        <img id="modal-receipt-img" src="" alt="Receipt preview" class="max-w-full h-auto rounded-xl shadow border border-slate-300" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Counter Pass Modal -->
+  <div id="counter-pass-modal" class="fixed inset-0 z-[91] hidden bg-[#111111]/95 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeCounterPassModal()">
+    <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border-4 border-[#FFCC00]" onclick="event.stopPropagation()">
+      <div class="bg-[#111111] text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-extrabold uppercase tracking-widest text-[#FFCC00]">MTN Connect Point · Office Pass</p>
+          <p class="text-xs text-slate-300">Show this screen at Lemna Junction desk</p>
+        </div>
+        <button type="button" onclick="closeCounterPassModal()" class="bg-white/15 hover:bg-white/25 text-white px-3 py-1 rounded-lg text-xs font-bold">Close</button>
+      </div>
+      <div id="counter-pass-body" class="p-5 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Official Receipt Modal (Only unlocked after agent approval) -->
+  <div id="official-receipt-modal" class="fixed inset-0 z-[93] hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeOfficialReceiptModal()">
+    <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border-2 border-emerald-500" onclick="event.stopPropagation()">
+      <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between no-print">
+        <div>
+          <p class="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">Official Payment Receipt</p>
+          <p class="text-xs text-emerald-100">Approved by MTN Connect Point Agent</p>
+        </div>
+        <button type="button" onclick="closeOfficialReceiptModal()" class="bg-white/15 hover:bg-white/25 text-white px-3 py-1 rounded-lg text-xs font-bold">Close</button>
+      </div>
+      <div id="official-receipt-body" class="p-5 space-y-3"></div>
+      <div class="px-5 pb-5 flex gap-2 no-print">
+        <button type="button" onclick="window.print()" class="flex-1 bg-[#111111] hover:bg-black text-[#FFCC00] font-extrabold py-2.5 rounded-xl text-xs">Print Receipt</button>
+        <button type="button" onclick="closeOfficialReceiptModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 font-bold text-xs">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header (Zero Agent Portal button on public view) -->
+  <header class="sticky top-0 z-40 bg-[#111111] text-white shadow-lg border-b-2 border-[#FFCC00]">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <button type="button" onclick="goHome()" class="flex items-center gap-2.5 text-left">
+        <div class="bg-[#FFCC00] text-[#111111] font-black text-sm px-2.5 py-1 rounded-full tracking-tight shadow-sm">MTN</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold leading-tight tracking-tight">MTN Connect Point</h1>
+          <p class="text-[11px] text-slate-300">Lemna Junction, Calabar, Cross River State</p>
+        </div>
+      </button>
+
+      <div id="header-public-badge" class="inline-flex items-center gap-2 bg-[#1E1E1E] border border-white/10 px-3 py-1.5 rounded-full text-[11px] font-bold text-emerald-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        Live Service
+      </div>
+
+      <button id="header-agent-exit" type="button" onclick="signOutAgent()" class="hidden bg-[#FFCC00] hover:bg-[#E6B800] text-[#111111] font-extrabold px-3.5 py-1.5 rounded-xl text-xs">
+        Sign Out &amp; Lock
+      </button>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-5 pb-12">
+
+    <!-- PUBLIC CUSTOMER VIEW -->
+    <section id="view-customer" class="space-y-5 animate-fade">
+      <!-- Track My Request -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div class="shrink-0">
+            <p class="text-xs font-extrabold text-[#111111] uppercase tracking-wider">Track My Request</p>
+            <p class="text-[11px] text-slate-500">Enter your exact Ticket ID to view your Counter Pass &amp; receipt status.</p>
+          </div>
+          <div class="flex-1 flex gap-2">
+            <input id="track-input" type="text" placeholder="Enter Ticket ID (e.g. NEW-482)"
+              onkeydown="if(event.key==='Enter') handleTrack()"
+              class="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[#FFCC00]" />
+            <button type="button" onclick="handleTrack()" class="bg-[#111111] hover:bg-black text-[#FFCC00] font-bold px-4 py-2.5 rounded-xl text-sm shrink-0">
+              Check
+            </button>
+          </div>
+        </div>
+        <div id="track-result" class="hidden mt-4"></div>
+      </div>
+
+      <!-- Home Services -->
+      <div id="customer-home" class="space-y-4">
+        <div class="bg-[#111111] text-white rounded-3xl p-6 shadow-md">
+          <span class="inline-block bg-[#FFCC00] text-[#111111] text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-2">
+            Lemna Junction Desk
+          </span>
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+            Register, swap, or reserve a SIM serial — <span class="text-[#FFCC00]">skip the queue</span>.
+          </h2>
+          <p class="text-slate-300 text-xs sm:text-sm mt-1.5">
+            Submit your request online, get your Counter Pass, and complete face verification at MTN Connect Point (free) or via VIP Home Service.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <button type="button" onclick="startFlow('new')" class="bg-white hover:bg-[#FFCC00]/10 border-2 border-slate-200 hover:border-[#FFCC00] rounded-2xl p-5 text-left shadow-sm transition">
+            <h3 class="text-base font-extrabold text-[#111111]">New SIM Registration</h3>
+            <p class="text-xs text-slate-600 mt-1">Select a number from stock, use any number, or request a custom number.</p>
+            <span class="inline-block mt-2.5 text-[11px] font-bold bg-slate-100 px-2.5 py-1 rounded-full">3 short steps →</span>
+          </button>
+          <button type="button" onclick="startFlow('rereg')" class="bg-white hover:bg-[#FFCC00]/10 border-2 border-slate-200 hover:border-[#FFCC00] rounded-2xl p-5 text-left shadow-sm transition">
+            <h3 class="text-base font-extrabold text-[#111111]">SIM Re-Registration</h3>
+            <p class="text-xs text-slate-600 mt-1">Submit your existing MTN line details before live face verification.</p>
+            <span class="inline-block mt-2.5 text-[11px] font-bold bg-slate-100 px-2.5 py-1 rounded-full">3 short steps →</span>
+          </button>
+          <button type="button" onclick="startFlow('swap')" class="bg-white hover:bg-[#FFCC00]/10 border-2 border-slate-200 hover:border-[#FFCC00] rounded-2xl p-5 text-left shadow-sm transition">
+            <h3 class="text-base font-extrabold text-[#111111]">SIM Swap / Upgrade / eSIM</h3>
+            <p class="text-xs text-slate-600 mt-1">Damaged, lost, theft, 4G/5G upgrade, or eSIM QR activation.</p>
+            <span class="inline-block mt-2.5 text-[11px] font-bold bg-slate-100 px-2.5 py-1 rounded-full">3 short steps →</span>
+          </button>
+          <button type="button" onclick="startFlow('serial')" class="bg-white hover:bg-[#FFCC00]/10 border-2 border-slate-200 hover:border-[#FFCC00] rounded-2xl p-5 text-left shadow-sm transition">
+            <h3 class="text-base font-extrabold text-[#111111]">Request SIM Serial</h3>
+            <p class="text-xs text-slate-600 mt-1">Owner in another state? Reserve a blank SIM serial (ICCID) &amp; pick up here.</p>
+            <span class="inline-block mt-2.5 text-[11px] font-bold bg-slate-100 px-2.5 py-1 rounded-full">2 short steps →</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Wizard -->
+      <div id="customer-wizard" class="hidden bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200 animate-fade">
+        <div class="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
+          <button type="button" onclick="goHome()" class="text-xs font-bold text-slate-600 hover:text-[#111111] bg-slate-100 px-3 py-1.5 rounded-lg">
+            ← All Services
+          </button>
+          <span id="wizard-title" class="text-xs sm:text-sm font-extrabold text-[#111111] uppercase tracking-wider">Service</span>
+        </div>
+        <div id="wizard-steps" class="flex items-center justify-between gap-2 my-5"></div>
+        <div id="wizard-body"></div>
+      </div>
+
+      <!-- Confirmation -->
+      <div id="ticket-confirmation" class="hidden bg-white rounded-3xl p-6 sm:p-8 shadow-md border-2 border-[#FFCC00] text-center space-y-5 animate-fade">
+        <div class="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto font-black text-2xl">✓</div>
+        <div>
+          <h2 class="text-2xl font-extrabold text-[#111111]">Request Confirmed!</h2>
+          <p class="text-sm text-slate-600 mt-1">Save your Ticket ID to track status updates and receipt approval.</p>
+        </div>
+        <div class="bg-[#111111] text-[#FFCC00] inline-flex items-center gap-3 px-6 py-3 rounded-2xl font-mono text-2xl font-extrabold">
+          <span id="confirm-ticket-id">NEW-000</span>
+          <button type="button" onclick="copyText(document.getElementById('confirm-ticket-id').textContent, 'Ticket ID copied!')"
+            class="bg-[#FFCC00] text-[#111111] text-xs font-sans font-extrabold px-2.5 py-1 rounded-lg">Copy</button>
+        </div>
+        <p id="confirm-next-step" class="text-sm text-slate-700 max-w-md mx-auto"></p>
+        <div id="confirm-counter-pass" class="text-left max-w-lg mx-auto"></div>
+        <div class="flex flex-wrap justify-center gap-2.5">
+          <button type="button" onclick="trackConfirmedTicket()" class="bg-[#FFCC00] hover:bg-[#E6B800] text-[#111111] font-extrabold px-5 py-3 rounded-xl text-sm">Track This Ticket</button>
+          <button type="button" onclick="goHome()" class="bg-slate-100 hover:bg-slate-200 text-[#111111] font-bold px-5 py-3 rounded-xl text-sm">Back to Home</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AGENT AUTH LOCK SCREEN (#agent) -->
+    <section id="view-agent-auth" class="hidden min-h-[65vh] flex items-center justify-center animate-fade">
+      <div class="bg-white rounded-3xl p-7 shadow-xl border-2 border-[#FFCC00] max-w-sm w-full space-y-5">
+        <div class="text-center">
+          <h2 class="text-xl font-extrabold text-[#111111]">Staff Sign In</h2>
+          <p class="text-xs text-slate-500 mt-1">Sign in with your Supabase staff account to access tickets, NINs, and receipts.</p>
+        </div>
+        <form onsubmit="signInAgent(event)" class="space-y-3">
+          <input id="agent-email" type="email" required placeholder="Staff email"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm" />
+          <input id="agent-password" type="password" required placeholder="Password"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm" />
+          <p id="agent-auth-error" class="hidden text-xs font-bold text-red-600"></p>
+          <button type="submit" class="w-full bg-[#111111] hover:bg-black text-[#FFCC00] font-extrabold py-3.5 rounded-xl text-sm">
+            Sign In to Agent Portal
+          </button>
+        </form>
+        <button type="button" onclick="window.location.hash=''; syncRoute();" class="w-full text-xs font-bold text-slate-500 hover:text-[#111111]">
+          ← Return to Customer View
+        </button>
+      </div>
+    </section>
+
+    <!-- AGENT DASHBOARD -->
+    <section id="view-agent" class="hidden space-y-5 animate-fade">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-[#111111] text-white rounded-2xl p-3.5">
+          <p class="text-[10px] font-bold uppercase text-slate-400">Total Tickets</p>
+          <p id="stat-total" class="text-2xl font-extrabold text-[#FFCC00] mt-0.5">0</p>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-300">
+          <p class="text-[10px] font-bold uppercase text-emerald-800">Approved Paid</p>
+          <p id="stat-revenue" class="text-lg font-extrabold font-mono text-emerald-950 mt-1">₦0</p>
+        </div>
+        <div class="bg-amber-50 rounded-2xl p-3.5 border border-amber-300">
+          <p class="text-[10px] font-bold uppercase text-amber-900">Pending Approval</p>
+          <p id="stat-pending" class="text-2xl font-extrabold text-amber-950 mt-0.5">0</p>
+        </div>
+        <div class="bg-red-50 rounded-2xl p-3.5 border border-red-200">
+          <p class="text-[10px] font-bold uppercase text-red-800">Pay at Office</p>
+          <p id="stat-office" class="text-2xl font-extrabold text-red-900 mt-0.5">0</p>
+        </div>
+      </div>
+
+      <!-- Immediate Counter Lookup -->
+      <div class="bg-white rounded-2xl p-4 border-2 border-[#FFCC00] shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-[#111111]">Immediate Counter Lookup</h3>
+          <button type="button" onclick="exportDailyCsv()" class="bg-[#FFCC00] text-[#111111] font-extrabold px-3.5 py-1.5 rounded-xl text-xs">
+            Export Daily Closing CSV
+          </button>
+        </div>
+        <div class="flex gap-2">
+          <input id="counter-lookup-input" type="text" placeholder="Drop / paste Ticket ID (e.g. NEW-482)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();runImmediateCounterLookup();}"
+            class="flex-1 min-w-0 bg-slate-50 border-2 border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-extrabold uppercase" />
+          <button type="button" onclick="runImmediateCounterLookup()" class="bg-[#111111] text-[#FFCC00] font-extrabold px-4 py-2.5 rounded-xl text-xs sm:text-sm shrink-0">
+            Start Ticket
+          </button>
+        </div>
+        <div id="counter-workspace" class="hidden"></div>
+      </div>
+
+      <!-- Search & Queue -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <input id="agent-search-input" type="search" oninput="renderAgentQueue()" placeholder="Search Ticket ID, NIN, phone, ref..."
+          class="w-full sm:w-72 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium" />
+        <button type="button" onclick="loadTicketsFromDb()" class="bg-white border border-slate-300 px-3.5 py-2 rounded-xl text-xs font-bold">
+          Refresh Queue
+        </button>
+      </div>
+      <div id="agent-tickets-list" class="space-y-3"></div>
+
+      <!-- Live Shop Settings -->
+      <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-[#111111]">Live Shop Settings (Synced to Supabase)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input id="cfg-bank-name" placeholder="Bank Name" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          <input id="cfg-account-number" placeholder="Account Number" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono" />
+          <input id="cfg-account-name" placeholder="Account Name" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          <input id="cfg-whatsapp" placeholder="WhatsApp (234...)" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono" />
+          <input id="cfg-vip-fee" type="number" placeholder="VIP Fee (₦)" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono" />
+          <button type="button" onclick="saveSettingsToDb()" class="bg-[#111111] text-[#FFCC00] font-extrabold rounded-xl px-4 py-2 text-sm">
+            Save Settings
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+    <strong class="text-[#111111]">MTN Connect Point</strong> · Lemna Junction, Calabar, Cross River State
+  </footer>
+
+  <script>
+    const SUPABASE_URL = 'https://komkmacpcjcyfhaajvlz.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_JG0tTnLfHR1m2qEksn_FZA_eYwfal3i';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const NIGERIA_STATES_LGAS = {
+      "Cross River": ["Abi","Akamkpa","Akpabuyo","Bakassi","Bekwarra","Biase","Boki","Calabar Municipal","Calabar South","Etung","Ikom","Obanliku","Obubra","Obudu","Odukpani","Ogoja","Yakuur","Yala"],
+      "Akwa Ibom": ["Eket","Etinan","Ikot Ekpene","Oron","Uyo"],
+      "Lagos": ["Ikeja","Lagos Island","Lekki","Surulere","Yaba"],
+      "Abuja (FCT)": ["Abaji","Bwari","Gwagwalada","Kuje","Kwali","Municipal Area Council"],
+      "Rivers": ["Bonny","Eleme","Obio/Akpor","Okrika","Port Harcourt"]
+    };
+
+    let shopSettings = {
+      bank_name: 'OPay / Moniepoint',
+      account_number: '',
+      account_name: 'MTN Connect Point — Lemna Junction',
+      whatsapp_number: '',
+      vip_fee: 3000,
+      custom_number_fee: 1500
+    };
+
+    let activeFlow = null;
+    let activeStep = 1;
+    let formDraft = {};
+    let lastCreatedTicket = null;
+    let agentTickets = [];
+    let currentSession = null;
+
+    const fmtNaira = n => '₦' + Number(n || 0).toLocaleString('en-NG');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function copyText(text, msg = 'Copied!') {
+      if (!text) return showToast('Nothing to copy');
+      navigator.clipboard?.writeText(text).catch(() => {});
+      showToast(msg);
+    }
+
+    function normalizeTicketRow(row) {
+      const p = row.payload_json || {};
+      return {
+        ...p,
+        id: row.ticket_code,
+        dbId: row.id,
+        type: p.type || 'new',
+        typeLabel: row.service_type,
+        nin: row.nin || p.nin || '',
+        paymentMethod: row.payment_method,
+        amountPaid: Number(row.amount || 0),
+        transferRef: row.sender_name || p.transferRef || '',
+        receiptPath: row.receipt_path || '',
+        receiptApproval: row.receipt_approval || 'pending_approval',
+        status: row.status,
+        agentComment: row.agent_comment || '',
+        clearedOnTablet: Boolean(row.cleared_on_tablet),
+        createdAt: row.created_at
+      };
+    }
+
+    async function loadSettingsFromDb() {
+      const { data } = await db.from('settings').select('*').eq('id', 1).single();
+      if (data) {
+        shopSettings = { ...shopSettings, ...data };
+        document.getElementById('cfg-bank-name').value = shopSettings.bank_name || '';
+        document.getElementById('cfg-account-number').value = shopSettings.account_number || '';
+        document.getElementById('cfg-account-name').value = shopSettings.account_name || '';
+        document.getElementById('cfg-whatsapp').value = shopSettings.whatsapp_number || '';
+        document.getElementById('cfg-vip-fee').value = shopSettings.vip_fee ?? 3000;
+      }
+    }
+
+    async function saveSettingsToDb() {
+      const updates = {
+        bank_name: document.getElementById('cfg-bank-name').value.trim(),
+        account_number: document.getElementById('cfg-account-number').value.trim(),
+        account_name: document.getElementById('cfg-account-name').value.trim(),
+        whatsapp_number: document.getElementById('cfg-whatsapp').value.trim(),
+        vip_fee: Number(document.getElementById('cfg-vip-fee').value) || 0,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await db.from('settings').update(updates).eq('id', 1);
+      if (error) return showToast('Save failed: ' + error.message);
+      shopSettings = { ...shopSettings, ...updates };
+      showToast('Settings saved to Supabase!');
+    }
+
+    function buildReceiptGateBanner(t) {
+      if (t.receiptApproval === 'approved') {
+        return `
+          <div class="bg-emerald-50 border-2 border-emerald-500 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-[10px] font-black uppercase text-emerald-900">PAYMENT APPROVED — RECEIPT ISSUED</p>
+              <p class="text-[11px] text-emerald-800">Verified by agent (${fmtNaira(t.amountPaid)}).</p>
+            </div>
+            <button type="button" onclick="openOfficialReceiptModal('${esc(t.id)}')"
+              class="bg-emerald-700 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg">
+              View Official Receipt
+            </button>
+          </div>
+        `;
+      }
+      if (t.receiptApproval === 'not_paid_office') {
+        return `
+          <div class="bg-red-50 border-2 border-red-600 rounded-xl p-3">
+            <p class="text-xs font-black uppercase text-red-700">PAYMENT NOT RECEIVED — TO BE PAID AT OFFICE</p>
+            <p class="text-[11px] font-semibold text-red-800 mt-0.5">No receipt issued yet. Pay ${fmtNaira(t.amountPaid)} at Lemna Junction office.</p>
+          </div>
+        `;
+      }
+      return `
+        <div class="bg-amber-50 border-2 border-amber-500 rounded-xl p-3">
+          <p class="text-xs font-black uppercase text-amber-900">PENDING — AWAITING AGENT APPROVAL</p>
+          <p class="text-[11px] font-semibold text-amber-950 mt-0.5">Receipt stays locked until the agent confirms your transfer.</p>
+        </div>
+      `;
+    }
+
+    function buildCounterPassCard(t, isFullScreen = false) {
+      return `
+        <div class="${isFullScreen ? '' : 'bg-[#FFFDF2] border-2 border-[#111111] rounded-2xl p-4'} space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-[10px] font-extrabold uppercase text-slate-500">Office Counter Pass</p>
+              <p class="font-mono text-2xl font-black text-[#111111]">${esc(t.id)}</p>
+              <p class="text-xs font-bold text-slate-700">${esc(t.typeLabel)}</p>
+            </div>
+            <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-[#111111] text-[#FFCC00]">${esc(t.status)}</span>
+          </div>
+          ${buildReceiptGateBanner(t)}
+          ${!isFullScreen ? `
+            <button type="button" onclick="openCounterPassModal('${esc(t.id)}')"
+              class="w-full bg-[#111111] text-[#FFCC00] font-extrabold py-2.5 rounded-xl text-xs">
+              Show at Counter (Full Screen)
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function openCounterPassModal(code) {
+      const t = (lastCreatedTicket && lastCreatedTicket.id === code)
+        ? lastCreatedTicket
+        : agentTickets.find(x => x.id === code);
+      if (!t) return;
+      document.getElementById('counter-pass-body').innerHTML = buildCounterPassCard(t, true);
+      document.getElementById('counter-pass-modal').classList.remove('hidden');
+    }
+    function closeCounterPassModal() { document.getElementById('counter-pass-modal').classList.add('hidden'); }
+
+    function openOfficialReceiptModal(code) {
+      const t = (lastCreatedTicket && lastCreatedTicket.id === code)
+        ? lastCreatedTicket
+        : agentTickets.find(x => x.id === code);
+      if (!t || t.receiptApproval !== 'approved') {
+        return showToast('Payment not yet approved by agent. Receipt locked.');
+      }
+      document.getElementById('official-receipt-body').innerHTML = `
+        <div class="border-2 border-dashed border-emerald-500 rounded-2xl p-4 bg-emerald-50/40 space-y-2">
+          <div class="flex justify-between">
+            <span class="text-xs font-black uppercase text-emerald-900">PAID &amp; APPROVED</span>
+            <span class="font-mono text-sm font-extrabold">${esc(t.id)}</span>
+          </div>
+          <p class="text-xs"><strong>Service:</strong> ${esc(t.typeLabel)}</p>
+          <p class="text-xs"><strong>Method:</strong> ${t.paymentMethod === 'pay_at_office' ? 'Pay at Office' : 'Bank Transfer'}</p>
+          <p class="text-xs"><strong>Ref / Sender:</strong> ${esc(t.transferRef || 'N/A')}</p>
+          <div class="pt-2 border-t border-emerald-200 flex justify-between">
+            <span class="text-xs font-bold">Amount Paid</span>
+            <span class="font-mono text-xl font-black text-emerald-900">${fmtNaira(t.amountPaid)}</span>
+          </div>
+        </div>
+      `;
+      document.getElementById('official-receipt-modal').classList.remove('hidden');
+    }
+    function closeOfficialReceiptModal() { document.getElementById('official-receipt-modal').classList.add('hidden'); }
+
+    function goHome() {
+      activeFlow = null;
+      activeStep = 1;
+      document.getElementById('customer-home').classList.remove('hidden');
+      document.getElementById('customer-wizard').classList.add('hidden');
+      document.getElementById('ticket-confirmation').classList.add('hidden');
+    }
+
+    function startFlow(flow) {
+      activeFlow = flow;
+      activeStep = 1;
+      formDraft = {
+        type: flow,
+        verificationMode: 'Shop',
+        paymentMethod: 'bank_transfer',
+        state: 'Cross River',
+        lga: 'Calabar Municipal',
+        receiptFile: null,
+        receiptName: ''
+      };
+      const titles = {
+        new: 'New SIM Registration',
+        rereg: 'SIM Re-Registration',
+        swap: 'SIM Swap / Upgrade / eSIM',
+        serial: 'Request SIM Serial'
+      };
+      document.getElementById('wizard-title').textContent = titles[flow];
+      document.getElementById('customer-home').classList.add('hidden');
+      document.getElementById('ticket-confirmation').classList.add('hidden');
+      document.getElementById('customer-wizard').classList.remove('hidden');
+      renderWizard();
+    }
+
+    function renderWizard() {
+      const body = document.getElementById('wizard-body');
+      const totalSteps = activeFlow === 'serial' ? 2 : 3;
+      const stepVisual = activeStep === 99 ? 2 : activeStep;
+      document.getElementById('wizard-steps').innerHTML = Array.from({ length: totalSteps }, (_, i) => {
+        const n = i + 1;
+        const cls = n < stepVisual ? 'step-done' : (n === stepVisual ? 'step-active' : 'step-idle');
+        return `<div class="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${cls}">${n}</div>`;
+      }).join('<div class="h-0.5 flex-1 bg-slate-200 mx-2"></div>');
+
+      if (activeStep === 1) {
+        body.innerHTML = `
+          <form onsubmit="step1Next(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-700 mb-1">Full Name *</label>
+              <input name="customerName" required value="${esc(formDraft.customerName || '')}" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-700 mb-1">Phone Number *</label>
+              <input name="customerPhone" type="tel" required value="${esc(formDraft.customerPhone || '')}" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm font-mono" />
+            </div>
+            ${activeFlow !== 'serial' ? `
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-700 mb-1">NIN (Strictly 11 Digits) *</label>
+                <input name="nin" type="text" inputmode="numeric" required maxlength="11" minlength="11"
+                  oninput="this.value=this.value.replace(/\D/g,'').slice(0,11)"
+                  value="${esc(formDraft.nin || '')}" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm font-mono" />
+              </div>
+            ` : `
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-700 mb-1">Owner State *</label>
+                <input name="ownerState" required value="${esc(formDraft.ownerState || 'Lagos')}" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm" />
+              </div>
+            `}
+            <button type="submit" class="w-full bg-[#FFCC00] hover:bg-[#E6B800] text-[#111111] font-extrabold py-3.5 rounded-xl text-sm">
+              Continue →
+            </button>
+          </form>
+        `;
+        return;
+      }
+
+      if (activeFlow !== 'serial' && activeStep === 2) {
+        const states = Object.keys(NIGERIA_STATES_LGAS);
+        const st = formDraft.state || 'Cross River';
+        body.innerHTML = `
+          <form onsubmit="step2Next(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-700 mb-1">State *</label>
+                <select name="state" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold">
+                  ${states.map(s => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-700 mb-1">LGA *</label>
+                <select name="lga" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold">
+                  ${(NIGERIA_STATES_LGAS[st] || ['Calabar Municipal']).map(l => `<option ${l === (formDraft.lga || 'Calabar Municipal') ? 'selected' : ''}>${l}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-700 mb-2">Face Verification Option</label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" onclick="formDraft.verificationMode='Shop'; renderWizard();"
+                  class="p-3.5 rounded-2xl border-2 text-left ${formDraft.verificationMode !== 'VIP Home Service' ? 'border-[#111111] bg-[#FFCC00]/20' : 'border-slate-200'}">
+                  <p class="text-sm font-extrabold">Come to MTN Connect Point</p>
+                  <p class="text-xs text-slate-600">Lemna Junction · FREE</p>
+                </button>
+                <button type="button" onclick="formDraft.verificationMode='VIP Home Service'; renderWizard();"
+                  class="p-3.5 rounded-2xl border-2 text-left ${formDraft.verificationMode === 'VIP Home Service' ? 'border-[#111111] bg-[#FFCC00]/20' : 'border-slate-200'}">
+                  <p class="text-sm font-extrabold">VIP Home Service</p>
+                  <p class="text-xs text-slate-600">+${fmtNaira(shopSettings.vip_fee)}</p>
+                </button>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="activeStep=1; renderWizard();" class="px-5 py-3.5 rounded-xl bg-slate-100 font-bold text-sm">← Back</button>
+              <button type="submit" class="flex-1 bg-[#FFCC00] text-[#111111] font-extrabold py-3.5 rounded-xl text-sm">Continue to Payment →</button>
+            </div>
+          </form>
+        `;
+        return;
+      }
+
+      const baseFee = activeFlow === 'new' ? 1000 : activeFlow === 'rereg' ? 500 : activeFlow === 'swap' ? 1000 : 1500;
+      const vipFee = (activeFlow !== 'serial' && formDraft.verificationMode === 'VIP Home Service') ? Number(shopSettings.vip_fee || 3000) : 0;
+      const total = baseFee + vipFee;
+      const isOffice = formDraft.paymentMethod === 'pay_at_office';
+
+      body.innerHTML = `
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" onclick="formDraft.paymentMethod='bank_transfer'; renderWizard();"
+              class="p-4 rounded-2xl border-2 text-left ${!isOffice ? 'border-[#111111] bg-[#FFCC00]/20' : 'border-slate-200'}">
+              <p class="text-sm font-extrabold">Bank Transfer</p>
+              <p class="text-xs text-slate-600">Receipt stays pending until agent approves</p>
+            </button>
+            <button type="button" onclick="formDraft.paymentMethod='pay_at_office'; renderWizard();"
+              class="p-4 rounded-2xl border-2 text-left ${isOffice ? 'border-[#111111] bg-[#FFCC00]/20' : 'border-slate-200'}">
+              <p class="text-sm font-extrabold">Pay at Office</p>
+              <p class="text-xs text-slate-600">Generate ticket now · pay at Lemna Junction</p>
+            </button>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex justify-between items-center">
+            <span class="text-sm font-bold">Total Amount</span>
+            <span class="font-mono text-lg font-black">${fmtNaira(total)}</span>
+          </div>
+
+          ${!isOffice ? `
+            <div class="bg-[#111111] text-white rounded-2xl p-4 space-y-1.5">
+              <p class="text-[11px] font-bold uppercase text-[#FFCC00]">${esc(shopSettings.bank_name || 'Bank Transfer')}</p>
+              <p class="font-mono text-base font-extrabold text-[#FFCC00]">${esc(shopSettings.account_number || 'Set in #agent settings')}</p>
+              <p class="text-xs text-slate-300">${esc(shopSettings.account_name || '')}</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input value="${esc(formDraft.transferRef || '')}" oninput="formDraft.transferRef=this.value" placeholder="Sender name / reference"
+                class="bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm" />
+              <label class="flex items-center justify-between bg-slate-50 border border-dashed border-slate-400 rounded-xl px-4 py-3 text-sm cursor-pointer">
+                <span class="truncate text-slate-700">${esc(formDraft.receiptName || 'Upload receipt (OPTIONAL)')}</span>
+                <span class="text-xs font-extrabold bg-[#FFCC00] px-2.5 py-1 rounded-lg ml-2">Choose</span>
+                <input type="file" accept="image/*" class="hidden" onchange="onReceiptPicked(event)" />
+              </label>
+            </div>
+          ` : `
+            <div class="bg-red-50 border-2 border-red-500 rounded-2xl p-3.5 text-xs font-bold text-red-800">
+              PAYMENT NOT RECEIVED — TO BE PAID AT OFFICE
+            </div>
+          `}
+
+          <button type="button" onclick="submitTicketToSupabase(${total})"
+            class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-xl text-sm">
+            ${isOffice ? 'Generate Ticket (Pay at Office)' : 'Submit Ticket & Get Counter Pass'}
+          </button>
+        </div>
+      `;
+    }
+
+    function step1Next(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      for (const [k, v] of fd.entries()) formDraft[k] = String(v).trim();
+      if (activeFlow !== 'serial' && (formDraft.nin || '').length !== 11) {
+        return showToast('NIN must be exactly 11 digits');
+      }
+      activeStep = activeFlow === 'serial' ? 99 : 2;
+      renderWizard();
+    }
+
+    function step2Next(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      for (const [k, v] of fd.entries()) formDraft[k] = String(v).trim();
+      activeStep = 3;
+      renderWizard();
+    }
+
+    function onReceiptPicked(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      formDraft.receiptFile = file;
+      formDraft.receiptName = file.name;
+      renderWizard();
+      showToast('Receipt selected');
+    }
+
+    async function submitTicketToSupabase(total) {
+      const prefixMap = { new: 'NEW', rereg: 'REREG', swap: 'SWAP', serial: 'SER' };
+      const ticketCode = `${prefixMap[activeFlow] || 'MTN'}-${Math.floor(100 + Math.random() * 900)}`;
+      const serviceLabel = activeFlow === 'new' ? 'New SIM Registration'
+        : activeFlow === 'rereg' ? 'SIM Re-Registration'
+        : activeFlow === 'swap' ? 'SIM Swap / Upgrade / eSIM'
+        : 'Request SIM Serial';
+
+      let receiptPath = null;
+      if (formDraft.paymentMethod === 'bank_transfer' && formDraft.receiptFile) {
+        const safeName = `${ticketCode}-${Date.now()}-${formDraft.receiptFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const { error: upErr } = await db.storage.from('receipts').upload(safeName, formDraft.receiptFile, { upsert: false });
+        if (upErr) return showToast('Receipt upload failed: ' + upErr.message);
+        receiptPath = safeName;
+      }
+
+      const isOffice = formDraft.paymentMethod === 'pay_at_office';
+      const row = {
+        ticket_code: ticketCode,
+        service_type: serviceLabel,
+        portal_target: activeFlow === 'swap' ? 'ssp.mtn.ng/simswap' : 'ssp.mtn.ng/newreg',
+        customer_name: formDraft.customerName || '',
+        customer_phone: formDraft.customerPhone || '',
+        nin: formDraft.nin || '',
+        state: formDraft.state || 'Cross River',
+        lga: formDraft.lga || 'Calabar Municipal',
+        verification_mode: formDraft.verificationMode || 'Shop',
+        payment_method: isOffice ? 'pay_at_office' : 'bank_transfer',
+        amount: total,
+        sender_name: isOffice ? 'PAY-AT-OFFICE' : (formDraft.transferRef || ''),
+        receipt_path: receiptPath,
+        receipt_approval: isOffice ? 'not_paid_office' : 'pending_approval',
+        status: isOffice ? 'Payment Not Received — To Be Paid at Office' : 'Payment Pending',
+        payload_json: {
+          type: activeFlow,
+          customerName: formDraft.customerName,
+          customerPhone: formDraft.customerPhone,
+          ownerState: formDraft.ownerState || '',
+          transferRef: isOffice ? 'PAY-AT-OFFICE' : (formDraft.transferRef || '')
+        }
+      };
+
+      const { data, error } = await db.from('tickets').insert(row).select().single();
+      if (error) return showToast('Could not create ticket: ' + error.message);
+
+      lastCreatedTicket = normalizeTicketRow(data);
+      document.getElementById('confirm-ticket-id').textContent = ticketCode;
+      document.getElementById('confirm-next-step').textContent = isOffice
+        ? 'Your ticket is saved. Pay at MTN Connect Point, Lemna Junction before receipt issuance.'
+        : 'Your ticket is saved. Official receipt unlocks after agent payment approval.';
+      document.getElementById('confirm-counter-pass').innerHTML = buildCounterPassCard(lastCreatedTicket, false);
+      document.getElementById('customer-wizard').classList.add('hidden');
+      document.getElementById('ticket-confirmation').classList.remove('hidden');
+      showToast(`Ticket ${ticketCode} created!`);
+    }
+
+    async function handleTrack() {
+      const code = document.getElementById('track-input').value.trim().toUpperCase();
+      const box = document.getElementById('track-result');
+      if (!code) return;
+      const { data, error } = await db.from('tickets').select('*').eq('ticket_code', code).single();
+      box.classList.remove('hidden');
+      if (error || !data) {
+        box.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs font-bold">No ticket found for ${esc(code)}.</div>`;
+        return;
+      }
+      const t = normalizeTicketRow(data);
+      lastCreatedTicket = t;
+      box.innerHTML = buildCounterPassCard(t, false);
+    }
+
+    function trackConfirmedTicket() {
+      if (!lastCreatedTicket) return;
+      goHome();
+      document.getElementById('track-input').value = lastCreatedTicket.id;
+      handleTrack();
+    }
+
+    async function syncRoute() {
+      const isAgentRoute = window.location.hash === '#agent';
+      const { data: { session } } = await db.auth.getSession();
+      currentSession = session;
+
+      const cust = document.getElementById('view-customer');
+      const auth = document.getElementById('view-agent-auth');
+      const dash = document.getElementById('view-agent');
+      const badge = document.getElementById('header-public-badge');
+      const exitBtn = document.getElementById('header-agent-exit');
+
+      if (!isAgentRoute) {
+        cust.classList.remove('hidden');
+        auth.classList.add('hidden');
+        dash.classList.add('hidden');
+        badge.classList.remove('hidden');
+        exitBtn.classList.add('hidden');
+        return;
+      }
+
+      cust.classList.add('hidden');
+      badge.classList.add('hidden');
+
+      if (session) {
+        auth.classList.add('hidden');
+        dash.classList.remove('hidden');
+        exitBtn.classList.remove('hidden');
+        await loadSettingsFromDb();
+        await loadTicketsFromDb();
+      } else {
+        auth.classList.remove('hidden');
+        dash.classList.add('hidden');
+        exitBtn.classList.add('hidden');
+      }
+    }
+
+    async function signInAgent(e) {
+      e.preventDefault();
+      const email = document.getElementById('agent-email').value.trim();
+      const password = document.getElementById('agent-password').value;
+      const errEl = document.getElementById('agent-auth-error');
+      errEl.classList.add('hidden');
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      showToast('Signed in!');
+      syncRoute();
+    }
+
+    async function signOutAgent() {
+      await db.auth.signOut();
+      window.location.hash = '';
+      syncRoute();
+    }
+
+    async function loadTicketsFromDb() {
+      const { data, error } = await db.from('tickets').select('*').order('created_at', { ascending: false });
+      if (error) return showToast('Load error: ' + error.message);
+      agentTickets = (data || []).map(normalizeTicketRow);
+      renderAgentQueue();
+    }
+
+    function renderAgentQueue() {
+      const q = (document.getElementById('agent-search-input')?.value || '').trim().toLowerCase();
+      const rows = agentTickets.filter(t => !q || [t.id, t.nin, t.customerPhone, t.customerName, t.transferRef].join(' ').toLowerCase().includes(q));
+
+      const approvedSum = agentTickets.filter(t => t.receiptApproval === 'approved').reduce((s, t) => s + Number(t.amountPaid || 0), 0);
+      const pendingCount = agentTickets.filter(t => t.receiptApproval === 'pending_approval').length;
+      const officeCount = agentTickets.filter(t => t.receiptApproval === 'not_paid_office').length;
+
+      document.getElementById('stat-total').textContent = agentTickets.length;
+      document.getElementById('stat-revenue').textContent = fmtNaira(approvedSum);
+      document.getElementById('stat-pending').textContent = pendingCount;
+      document.getElementById('stat-office').textContent = officeCount;
+
+      document.getElementById('agent-tickets-list').innerHTML = rows.map(t => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-mono font-black text-sm bg-[#111111] text-[#FFCC00] px-2.5 py-1 rounded-lg">${esc(t.id)}</span>
+              <span class="ml-2 text-sm font-extrabold">${esc(t.typeLabel)}</span>
+              <span class="ml-2 text-xs text-slate-500">${fmtNaira(t.amountPaid)} · NIN: <span class="font-mono">${esc(t.nin || 'N/A')}</span></span>
+            </div>
+            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100">${esc(t.receiptApproval)}</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="updateApproval('${esc(t.dbId)}','approved')" class="bg-emerald-600 text-white text-xs font-extrabold px-3 py-1.5 rounded-xl">Approve &amp; Issue Receipt</button>
+            <button type="button" onclick="updateApproval('${esc(t.dbId)}','pending_approval')" class="bg-amber-400 text-[#111111] text-xs font-extrabold px-3 py-1.5 rounded-xl">Set Pending</button>
+            <button type="button" onclick="updateApproval('${esc(t.dbId)}','not_paid_office')" class="bg-red-600 text-white text-xs font-extrabold px-3 py-1.5 rounded-xl">Not Paid (Office)</button>
+            ${t.receiptPath ? `<button type="button" onclick="inspectPrivateReceipt('${esc(t.receiptPath)}','${esc(t.id)}')" class="bg-[#111111] text-[#FFCC00] text-xs font-extrabold px-3 py-1.5 rounded-xl">View Receipt</button>` : ''}
+          </div>
+        </div>
+      `).join('') || `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-500 border border-slate-200">No tickets yet.</div>`;
+    }
+
+    async function updateApproval(dbId, approval) {
+      const status = approval === 'approved'
+        ? 'Payment Received — Come for Face Verification & Pickup'
+        : approval === 'not_paid_office'
+          ? 'Payment Not Received — To Be Paid at Office'
+          : 'Payment Pending';
+      const { error } = await db.from('tickets').update({ receipt_approval: approval, status }).eq('id', dbId);
+      if (error) return showToast('Update failed: ' + error.message);
+      showToast('Updated!');
+      await loadTicketsFromDb();
+      if (document.getElementById('counter-lookup-input').value.trim()) runImmediateCounterLookup();
+    }
+
+    async function inspectPrivateReceipt(path, ticketCode) {
+      const { data, error } = await db.storage.from('receipts').createSignedUrl(path, 120);
+      if (error || !data?.signedUrl) return showToast('Could not load receipt: ' + (error?.message || 'error'));
+      document.getElementById('modal-receipt-title').textContent = `${ticketCode} · ${path}`;
+      document.getElementById('modal-receipt-img').src = data.signedUrl;
+      document.getElementById('receipt-modal').classList.remove('hidden');
+    }
+    function closeReceiptModal() { document.getElementById('receipt-modal').classList.add('hidden'); }
+
+    function runImmediateCounterLookup() {
+      const code = document.getElementById('counter-lookup-input').value.trim().toUpperCase();
+      const ws = document.getElementById('counter-workspace');
+      const t = agentTickets.find(x => x.id === code);
+      ws.classList.remove('hidden');
+      if (!t) {
+        ws.innerHTML = `<div class="bg-red-50 text-red-800 p-3 rounded-xl text-xs font-bold">Ticket not found in queue.</div>`;
+        return;
+      }
+      ws.innerHTML = `
+        <div class="bg-[#111111] text-white rounded-2xl p-4 space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="font-mono font-black text-lg text-[#FFCC00]">${esc(t.id)}</span>
+            <span class="text-xs text-slate-300">${esc(t.customerName || '')} · ${esc(t.customerPhone || '')}</span>
+          </div>
+          ${buildReceiptGateBanner(t)}
+        </div>
+      `;
+    }
+
+    function exportDailyCsv() {
+      const headers = ['Ticket ID','Service','Customer','Phone','Amount','Method','Receipt Approval','Status','Created At'];
+      const lines = [headers.join(',')].concat(agentTickets.map(t => [
+        t.id, t.typeLabel, t.customerName, t.customerPhone, t.amountPaid, t.paymentMethod, t.receiptApproval, t.status, t.createdAt
+      ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')));
+      const blob = new Blob([lines.join('
+')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mtn-lemna-closing-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSettingsFromDb();
+      syncRoute();
+    });
+  </script>
+</body>
+</html>
